@@ -88,7 +88,10 @@ class Predictor():
     # display the prediction on the panel
     def update_prediction(self, prediction, confidence):
         pg.draw_rectangle(self.x, self.y, self.x + self.width, self.y + self.height, self.color, True)
-        pg.draw_text(prediction,self.x + 25,self.y + 10,"white", 280)
+        if prediction != "N/A":
+            pg.draw_text(prediction,self.x + 25,self.y + 10,"white", 280)
+        else:
+            pg.draw_text(prediction,self.x + 25,self.y + 10,"white", 50)
         pg.draw_text(confidence,self.x + 5,self.y + 220,"white", 30)
         
 
@@ -241,12 +244,14 @@ def infer(model,input_tensor):
 
 # clean up the output tensor and match the probability space that it returns to a clean integer
 def get_decision(output_tensor):
-    labels_map = [0,1,2,3,4,5,6,7,8,9]
+    labels_map = [0,1,2,3,4,5,6,7,8,9,10]
     probabilities = F.softmax(output_tensor,1)
     probabilities = probabilities.squeeze()
     probabilities = probabilities.numpy()
     num = np.where(probabilities == max(probabilities))[0][0]
     decision = labels_map[num]
+    if decision == 10:
+        decision = "N/A"
     confidence = max(probabilities)/np.sum(probabilities)
     return str(decision), str(round(float(confidence)*100,3)) + "%"
 

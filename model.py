@@ -6,8 +6,9 @@ import numpy as np
 import matplotlib.pyplot as plt
 import torch
 from torch import nn
-from torch.utils.data import DataLoader
+from torch.utils.data import ConcatDataset, Subset, DataLoader
 from torchvision import datasets
+from torchvision import transforms as T
 from torchvision.transforms import v2
 
 
@@ -15,7 +16,8 @@ from torchvision.transforms import v2
 
 BATCH_SIZE = 64
 EPOCHS = 5
-
+NONE = 10
+MEAN, STD = (0.1307,), (0.3081,)
 LOSS_FN = nn.CrossEntropyLoss()
 DEVICE = torch.accelerator.current_accelerator().type if torch.accelerator.is_available() else "cpu"
 # constants that tell the model how many times to run through the dataset, how big each "pull" of the 
@@ -43,7 +45,7 @@ class Classifier(nn.Module):
             nn.Flatten(),
             nn.Linear(3136,128),
             nn.ReLU(),
-            nn.Linear(128,10),
+            nn.Linear(128,11),
         )
 
         # this is the next stage of the model, it turns the 4-dimensional tensor and flattens 
@@ -100,12 +102,40 @@ def test(dataloader, model, loss_fn):
     print(f"Test Error: \n Accuracy: {(100*correct):>0.1f}%, Avg loss: {test_loss:>8f} \n")
 
 def data_harness():
-    training_data = datasets.MNIST(
-    root="data",
-    train=True,
-    download=True,
-    transform=v2.Compose([v2.ToImage(), v2.ToDtype(torch.float32, scale=True)]),
-    )
+
+    def fix_emnist(x):
+        return x.transpose(1,2)
+
+    def to_none(_):
+        return NONE
+
+    def pick(indices, n, seed=0):
+        g = torch.Generator().manual_seed(seed)
+        return [indices[i] for i in torch.randperm(len(indices), generator=g)[:n]]
+
+    def build(train=True, n_each=3000):
+        tf = T.Compose([T.ToTensor(), T.Normalize(MEAN, STD)])
+        tf_em = T.Compose([T.ToTensor(), T.Lambda(fix_emnist), T.Normalize(MEAN, STD)])
+
+        mnist = datasets.MNIST(root="data", train=train, download=True,transform=tf)
+        letters = datasets.EMNIST(root="data", split="letters", train=train, download=True,transform=tf_em, target_transform=to_none)
+        kmnist = datasets.KMNIST(root="data", train=True, download=True,transform=tf, target_transform=to_none)
+
+        ambiguous = {2, 7, 9, 12, 15, 17, 19, 26}   # b g i l o q s z
+        keep = [i for i, t in enumerate(letters.targets.tolist()) if t not in ambiguous]
+
+        return ConcatDataset([
+            mnist,
+            Subset(letters, pick(keep, n_each)),
+            Subset(kmnist, pick(list(range(len(kmnist))), n_each)),
+        ])
+
+    train_ds = build(train=True)
+    test_ds = build(train=False, n_each=500)
+
+    return train_ds, test_ds
+    loader = DataLoader(train_ds, batch_size=64, shuffle=True, num_workers=2)
+
 
     test_data = datasets.MNIST(
     root="data",
@@ -120,7 +150,7 @@ def data_harness():
 
 
 def loader_harness(training_data, test_data):
-    train_dataloader = DataLoader(training_data, batch_size=BATCH_SIZE)
+    train_dataloader = DataLoader(training_data, batch_size=BATCH_SIZE, shuffle=True)
     test_dataloader = DataLoader(test_data, batch_size=BATCH_SIZE)
 
     # package MNIST dataset into a torch dataloader object to be fed into the model
@@ -128,33 +158,34 @@ def loader_harness(training_data, test_data):
     return train_dataloader,test_dataloader
 
 def data_plot(training_data, batch_n, batch_loss):
-    labels_map = {
-    0: "zero",
-    1: "one",
-    2: "two",
-    3: "three",
-    4: "four",
-    5: "five",
-    6: "six",
-    7: "seven",
-    8: "eight",
-    9: "nine",
-    }
 
-    # dict for matching data to catagories
+    # labels_map = {
+    # 0: "zero",
+    # 1: "one",
+    # 2: "two",
+    # 3: "three",
+    # 4: "four",
+    # 5: "five",
+    # 6: "six",
+    # 7: "seven",
+    # 8: "eight",
+    # 9: "nine",
+    # }
 
-    display = 12
-    plt.figure("data sample")
-    for plot in range(display):
-        plt.subplot(4,3,plot+1)
-        sample_idx = torch.randint(len(training_data), size=(1,)).item()
-        img, label = training_data[sample_idx]
-        plt.title(labels_map[label])
-        plt.axis("off")
-        plt.imshow(img.squeeze(), cmap="gray")
-        # this plot displays drawings in accordance with their catagories to visualize the data 
-        # from the MNIST dataset that is being used in training the model
-    plt.subplots_adjust(left=0.1, right=0.9, top=0.9, bottom=0.1, hspace=0.4)
+    # # dict for matching data to catagories
+
+    # display = 12
+    # plt.figure("data sample")
+    # for plot in range(display):
+    #     plt.subplot(4,3,plot+1)
+    #     sample_idx = torch.randint(len(training_data), size=(1,)).item()
+    #     img, label = training_data[sample_idx]
+    #     plt.title(labels_map[label])
+    #     plt.axis("off")
+    #     plt.imshow(img.squeeze(), cmap="gray")
+    #     # this plot displays drawings in accordance with their catagories to visualize the data 
+    #     # from the MNIST dataset that is being used in training the model
+    # plt.subplots_adjust(left=0.1, right=0.9, top=0.9, bottom=0.1, hspace=0.4)
 
     plt.figure("training loss")
     plt.subplot(1,1,1)

@@ -159,34 +159,6 @@ def loader_harness(training_data, test_data):
 
 def data_plot(training_data, batch_n, batch_loss):
 
-    # labels_map = {
-    # 0: "zero",
-    # 1: "one",
-    # 2: "two",
-    # 3: "three",
-    # 4: "four",
-    # 5: "five",
-    # 6: "six",
-    # 7: "seven",
-    # 8: "eight",
-    # 9: "nine",
-    # }
-
-    # # dict for matching data to catagories
-
-    # display = 12
-    # plt.figure("data sample")
-    # for plot in range(display):
-    #     plt.subplot(4,3,plot+1)
-    #     sample_idx = torch.randint(len(training_data), size=(1,)).item()
-    #     img, label = training_data[sample_idx]
-    #     plt.title(labels_map[label])
-    #     plt.axis("off")
-    #     plt.imshow(img.squeeze(), cmap="gray")
-    #     # this plot displays drawings in accordance with their catagories to visualize the data 
-    #     # from the MNIST dataset that is being used in training the model
-    # plt.subplots_adjust(left=0.1, right=0.9, top=0.9, bottom=0.1, hspace=0.4)
-
     plt.figure("training loss")
     plt.subplot(1,1,1)
     plt.plot(list(range(batch_n)),batch_loss)
